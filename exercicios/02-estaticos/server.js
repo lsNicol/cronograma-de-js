@@ -1,6 +1,9 @@
 import http from "node:http";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { createReadStream } from "node:fs";
+import { pipeline } from "stream/promises";
+
 
 const publicDir = path.resolve("public");
 
@@ -30,16 +33,23 @@ const server = http.createServer( async (req, res) => {
         throw err;
       }
 
-      const stats = await fs.stat(urlFixed)
-      if (stats.isDirectory())
+      let stats = await fs.stat(urlFixed);
+      if (stats.isDirectory()){
         urlFixed = path.join(urlFixed, "index.html");
+        stats = await fs.stat(urlFixed);
+      }
       
       const header = getHeader(urlFixed);
+      header["Content-Length"] = stats.size;
       res.writeHead(200, header);
 
-      const conteudo = await fs.readFile(urlFixed);
-      res.end(conteudo);
-      
+      if (req.method === "HEAD"){
+        res.end();
+        return;
+      }
+      const stream = createReadStream(urlFixed);
+      await pipeline(stream, res);
+
     } catch (err){
       if (err.code === "ENOENT") {
         res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
